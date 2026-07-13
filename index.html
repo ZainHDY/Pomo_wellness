@@ -1106,6 +1106,8 @@
     const darkVal = getComputedStyle(document.documentElement).getPropertyValue(colors.dark).trim();
     pipEls.body.style.setProperty('--pip-bg', bgVal || '#ba4949');
     pipEls.body.style.setProperty('--pip-accent', darkVal || '#9e3d3d');
+    const urgent = state.isRunning && state.timeLeft <= 60 && state.timeLeft > 0;
+    pipEls.timeEl.classList.toggle('urgent', urgent);
   }
 
   async function openMiniMode(){
@@ -1133,11 +1135,16 @@
         font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
         background:var(--pip-bg); color:#fff;
         transition:background-color .4s ease;
-        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
         gap:10px; padding:10px; user-select:none; cursor:default;
       }
       .pip-mode{ font-size:12px; letter-spacing:.08em; text-transform:uppercase; opacity:.85; }
-      .pip-time{ font-size:46px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1; }
+      .pip-time{ font-size:38px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1; align-self:stretch; text-align:left; transition:color .3s ease; }
+      .pip-time.urgent{ color:#ffd166; animation:pipPulse 1s ease-in-out infinite; }
+      @keyframes pipPulse{
+        0%,100%{ opacity:1; }
+        50%{ opacity:.55; }
+      }
       .pip-row{ display:flex; gap:8px; }
       .pip-btn{
         background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.35); color:#fff;
