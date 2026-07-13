@@ -495,6 +495,7 @@
 
   <div class="topbar">
     <div class="logo">🍅 Focus Timer <span class="sub">(unofficial local clone)</span></div>
+    <button class="icon-btn" id="miniModeBtn" aria-label="Open mini floating timer" title="Mini floating timer (always on top)">🗗</button>
     <button class="icon-btn" id="settingsBtn" aria-label="Open settings" title="Settings">⚙</button>
   </div>
 
@@ -715,8 +716,8 @@
   const settings = {
     pomodoro: 50, short: 10, long: 30,
     longBreakInterval: 4,
-    autoStartBreaks: false,
-    autoStartPomodoros: false,
+    autoStartBreaks: true,
+    autoStartPomodoros: true,
     autoCheckTasks: false,
     autoSwitchTasks: false,
     alarmSound: 'bell',
@@ -724,7 +725,7 @@
     alarmRepeat: 1,
     tickSound: 'none',
     tickVolume: 50,
-    enable202020: false,
+    enable202020: true,
   };
 
   /* ---- Persist settings across reloads (localStorage) ---- */
@@ -795,6 +796,7 @@
   const startPauseBtn = $('startPauseBtn');
   const resetBtn = $('resetBtn');
   const skipBtn = $('skipBtn');
+  const miniModeBtn = $('miniModeBtn');
   const sessionLabel = $('sessionLabel');
   const homeToggle202020 = $('homeToggle202020');
   const eyeMiniTimer = $('eyeMiniTimer');
@@ -1063,6 +1065,7 @@
     document.documentElement.style.setProperty('--bg-dark', darkVal);
 
     favicon.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='" + encodeURIComponent(bgVal) + "'/%3E%3C/svg%3E";
+    renderPip();
   }
   function renderTime(){
     timeDisplay.textContent = formatTime(state.timeLeft);
@@ -1071,6 +1074,7 @@
     } else {
       document.title = 'Focus Timer';
     }
+    renderPip();
   }
   function renderSessionLabel(){
     const activeTask = state.tasks.find(t => t.id === state.activeTaskId);
@@ -1080,12 +1084,104 @@
   }
   function renderStartPauseUI(){
     startPauseBtn.textContent = state.isRunning ? 'PAUSE' : 'START';
+    renderPip();
   }
   function renderReminderVisibility(){
     const active = settings.enable202020 && state.mode === 'pomodoro';
     eyeMiniTimer.textContent = formatTime(reminder.secondsLeft);
     eyeMiniTimer.classList.toggle('dim', !active);
   }
+
+  /* ================= Mini floating mode (always-on-top) ================= */
+  let pipWindow = null;
+  let pipEls = null;
+
+  function renderPip(){
+    if(!pipEls) return;
+    pipEls.timeEl.textContent = formatTime(state.timeLeft);
+    pipEls.modeEl.textContent = modeEmoji[state.mode] + ' ' + modeLabels[state.mode];
+    pipEls.pauseBtn.textContent = state.isRunning ? 'PAUSE' : 'START';
+    const colors = modeColors[state.mode];
+    const bgVal = getComputedStyle(document.documentElement).getPropertyValue(colors.bg).trim();
+    const darkVal = getComputedStyle(document.documentElement).getPropertyValue(colors.dark).trim();
+    pipEls.body.style.setProperty('--pip-bg', bgVal || '#ba4949');
+    pipEls.body.style.setProperty('--pip-accent', darkVal || '#9e3d3d');
+  }
+
+  async function openMiniMode(){
+    if(!('documentPictureInPicture' in window)){
+      alert('Mini floating mode needs the Document Picture-in-Picture API, available in current Chrome or Edge on desktop. Update your browser, or alternatively install this page as an app (browser menu → "Install app" / "Apps → Install this site as an app") and resize that window down small — it won\'t stay on top, but it keeps a compact, tab-free window.');
+      return;
+    }
+    if(pipWindow){ pipWindow.focus(); return; }
+    try{
+      pipWindow = await documentPictureInPicture.requestWindow({ width: 220, height: 150 });
+    } catch(e){
+      console.warn('Focus Timer: could not open mini mode', e);
+      return;
+    }
+    const doc = pipWindow.document;
+    doc.title = 'Focus Timer';
+    const style = doc.createElement('style');
+    style.textContent = `
+      :root{ color-scheme: dark; }
+      *{ box-sizing:border-box; margin:0; padding:0; }
+      html,body{ height:100%; width:100%; }
+      body{
+        --pip-bg: #ba4949;
+        --pip-accent: #9e3d3d;
+        font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+        background:var(--pip-bg); color:#fff;
+        transition:background-color .4s ease;
+        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        gap:10px; padding:10px; user-select:none; cursor:default;
+      }
+      .pip-mode{ font-size:12px; letter-spacing:.08em; text-transform:uppercase; opacity:.85; }
+      .pip-time{ font-size:46px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.01em; line-height:1; }
+      .pip-row{ display:flex; gap:8px; }
+      .pip-btn{
+        background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.35); color:#fff;
+        border-radius:8px; padding:6px 16px; font-size:13px; font-weight:600;
+        cursor:pointer; font-family:inherit;
+      }
+      .pip-btn:hover{ background:rgba(255,255,255,.24); }
+      .pip-btn.primary{ background:var(--pip-accent); border-color:var(--pip-accent); }
+      .pip-btn.primary:hover{ filter:brightness(1.15); }
+    `;
+    doc.head.appendChild(style);
+
+    const modeEl = doc.createElement('div');
+    modeEl.className = 'pip-mode';
+    const timeEl = doc.createElement('div');
+    timeEl.className = 'pip-time';
+    const row = doc.createElement('div');
+    row.className = 'pip-row';
+    const pauseBtn = doc.createElement('button');
+    pauseBtn.className = 'pip-btn primary';
+    const skipBtnPip = doc.createElement('button');
+    skipBtnPip.className = 'pip-btn';
+    skipBtnPip.textContent = '⏭';
+    skipBtnPip.title = 'Skip';
+    row.appendChild(pauseBtn);
+    row.appendChild(skipBtnPip);
+    doc.body.appendChild(modeEl);
+    doc.body.appendChild(timeEl);
+    doc.body.appendChild(row);
+
+    pauseBtn.addEventListener('click', () => startPauseBtn.click());
+    skipBtnPip.addEventListener('click', () => skipTimer());
+
+    pipEls = { modeEl, timeEl, pauseBtn, body: doc.body };
+    renderPip();
+
+    pipWindow.addEventListener('pagehide', () => {
+      pipWindow = null;
+      pipEls = null;
+    }, { once: true });
+  }
+
+  miniModeBtn.addEventListener('click', openMiniMode);
+
 
   /* ================= Timer engine ================= */
   function startTimer(){
@@ -1117,6 +1213,8 @@
       if(state.isRunning) playTickSound();
     }
     if(remaining <= 0){
+      if(state.tickHandle){ clearInterval(state.tickHandle); state.tickHandle = null; }
+      state.isRunning = false;
       state.timeLeft = 0;
       renderTime();
       completeSession(false);
@@ -1185,7 +1283,7 @@
     // Notify on every session status change — natural completion AND skips.
     // Title always reflects what's starting next (same style as manual mode switches).
     const nextModeBody = {
-      pomodoro: autoStart ? 'Starting automatically.' : 'Press Start when ready.',
+      pomodoro: 'Lock in...',
       short: 'Stand, stretch, breathe, or walk, no screens.',
       long: 'Eat, step outside, pray, read, or nap, full reset.'
     };
